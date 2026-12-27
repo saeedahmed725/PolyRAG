@@ -160,6 +160,13 @@ export const api = {
     });
   },
 
+  uploadDocumentUrl(workspaceId: string, url: string): Promise<DocumentItem> {
+    return request<DocumentItem>("/api/v1/documents/url", {
+      method: "POST",
+      body: JSON.stringify({ workspace_id: workspaceId, url }),
+    });
+  },
+
   retryDocument(documentId: string): Promise<DocumentItem> {
     return request<DocumentItem>(`/api/v1/documents/${documentId}/retry`, {
       method: "POST",

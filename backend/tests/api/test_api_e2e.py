@@ -398,3 +398,41 @@ def test_upload_rate_limit_returns_429(tmp_path: Path) -> None:
             files={"file": ("b.md", b"# Hello\nagain", "text/markdown")},
         )
         assert r2.status_code == 429
+
+
+def test_upload_document_url_validation_and_delete(tmp_path: Path, monkeypatch: Any) -> None:
+    app, fake_arq, _fake_redis, _checkpointer = _build_test_app(tmp_path)
+    with TestClient(app) as client:
+        access = client.post(
+            "/api/v1/auth/register",
+            json={"email": "urluser@example.com", "password": "strongpassword1"},
+        ).json()["access_token"]
+        ws_id = client.get("/api/v1/workspaces", headers=_auth_header(access)).json()[0]["id"]
+
+        # Blocked loopback URL is rejected by the SSRF guard.
+        r_blocked = client.post(
+            "/api/v1/documents/url",
+            headers=_auth_header(access),
+            json={"workspace_id": ws_id, "url": "http://127.0.0.1/secret"},
+        )
+        assert r_blocked.status_code == 400
+
+        # Valid URL (mock DNS/network guard) is accepted, enqueued, and cleanly deleted.
+        monkeypatch.setattr("app.api.routes.documents.validate_url", lambda _url, _settings: None)
+        r_ok = client.post(
+            "/api/v1/documents/url",
+            headers=_auth_header(access),
+            json={"workspace_id": ws_id, "url": "https://example.com/guide.pdf"},
+        )
+        assert r_ok.status_code == 202
+        data = r_ok.json()
+        assert data["file_type"] == "url"
+        assert data["status"] == DocumentStatus.PENDING.value
+        assert data["file_name"] == "guide.pdf"
+        assert fake_arq.jobs == [("ingest_document_task", (data["id"],))]
+
+        r_del = client.delete(
+            f"/api/v1/documents/{data['id']}",
+            headers=_auth_header(access),
+        )
+        assert r_del.status_code == 204

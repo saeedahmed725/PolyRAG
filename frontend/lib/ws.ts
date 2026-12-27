@@ -10,7 +10,10 @@ export interface ChatSocket {
   sendQuestion: (question: string, documentIds?: string[]) => void;
   cancel: () => void;
   close: () => void;
+  isOpen: () => boolean;
 }
+
+const KEEPALIVE_INTERVAL_MS = 25_000;
 
 export function openChatSocket(
   conversationId: string,
@@ -25,9 +28,28 @@ export function openChatSocket(
   if (!token) return null;
 
   const ws = new WebSocket(buildWsUrl(conversationId, token));
+  let pingTimer: ReturnType<typeof setInterval> | null = null;
 
-  ws.onopen = () => handlers.onOpen?.();
-  ws.onclose = (ev) => handlers.onClose?.(ev.code);
+  const stopPing = () => {
+    if (pingTimer !== null) {
+      clearInterval(pingTimer);
+      pingTimer = null;
+    }
+  };
+
+  ws.onopen = () => {
+    stopPing();
+    pingTimer = setInterval(() => {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "ping" }));
+      }
+    }, KEEPALIVE_INTERVAL_MS);
+    handlers.onOpen?.();
+  };
+  ws.onclose = (ev) => {
+    stopPing();
+    handlers.onClose?.(ev.code);
+  };
   ws.onerror = () => handlers.onError?.();
   ws.onmessage = (ev) => {
     try {
@@ -56,12 +78,16 @@ export function openChatSocket(
       }
     },
     close() {
+      stopPing();
       if (
         ws.readyState === WebSocket.OPEN ||
         ws.readyState === WebSocket.CONNECTING
       ) {
         ws.close();
       }
+    },
+    isOpen() {
+      return ws.readyState === WebSocket.OPEN;
     },
   };
 }

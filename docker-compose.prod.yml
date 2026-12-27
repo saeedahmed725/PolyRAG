@@ -50,6 +50,28 @@ services:
       postgres:
         condition: service_healthy
 
+  embedder:
+    image: polyrag-backend:latest
+    container_name: polyrag-embedder
+    restart: unless-stopped
+    env_file:
+      - .env
+    command: ["uvicorn", "app.embeddings.server:app", "--host", "0.0.0.0", "--port", "8001"]
+    volumes:
+      - polyrag_hf_cache:/app/.cache/huggingface
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8001/health', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
   api:
     image: polyrag-backend:latest
     container_name: polyrag-api
@@ -62,10 +84,10 @@ services:
       POLYRAG_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-polyrag}:${POSTGRES_PASSWORD:-polyrag}@postgres:5432/${POSTGRES_DB:-polyrag}
       POLYRAG_REDIS_URL: redis://redis:6379/0
       POLYRAG_QDRANT_URL: http://qdrant:6333
+      POLYRAG_EMBEDDING_SERVICE_URL: http://embedder:8001
       POLYRAG_UPLOAD_DIR: /app/data/uploads
     volumes:
       - polyrag_uploads:/app/data/uploads
-      - polyrag_hf_cache:/app/.cache/huggingface
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -73,6 +95,8 @@ services:
         condition: service_healthy
       qdrant:
         condition: service_started
+      embedder:
+        condition: service_healthy
 
   worker:
     image: polyrag-backend:latest
@@ -84,6 +108,7 @@ services:
       POLYRAG_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-polyrag}:${POSTGRES_PASSWORD:-polyrag}@postgres:5432/${POSTGRES_DB:-polyrag}
       POLYRAG_REDIS_URL: redis://redis:6379/0
       POLYRAG_QDRANT_URL: http://qdrant:6333
+      POLYRAG_EMBEDDING_SERVICE_URL: http://embedder:8001
       POLYRAG_UPLOAD_DIR: /app/data/uploads
     command: ["arq", "app.workers.settings.WorkerSettings"]
     volumes:
@@ -96,6 +121,8 @@ services:
         condition: service_healthy
       qdrant:
         condition: service_started
+      embedder:
+        condition: service_healthy
 
   frontend:
     build:

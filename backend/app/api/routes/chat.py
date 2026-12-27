@@ -263,6 +263,10 @@ async def chat_websocket(websocket: WebSocket, conversation_id: uuid.UUID) -> No
     try:
         while True:
             frame = await websocket.receive_json()
+            if isinstance(frame, dict) and frame.get("type") == "ping":
+                async with ws_send_lock:
+                    await websocket.send_json({"event": "pong", "data": {}})
+                continue
             if not isinstance(frame, dict) or frame.get("type") != "message":
                 continue
             question = str(frame.get("question") or "").strip()
@@ -307,22 +311,6 @@ async def chat_websocket(websocket: WebSocket, conversation_id: uuid.UUID) -> No
                 )
                 await session.commit()
 
-            # Fire-and-forget title generation on the first message only.
-            if existing_count == 0:
-                task = asyncio.create_task(
-                    _generate_and_send_title(
-                        websocket=websocket,
-                        ws_send_lock=ws_send_lock,
-                        session_factory=state.db_manager.session_factory,
-                        conversation_id=conversation_id,
-                        question=question,
-                        settings=settings,
-                        injected_model=state.llm_model,
-                    )
-                )
-                title_tasks.add(task)
-                task.add_done_callback(title_tasks.discard)
-
             context = RetrievalContext(
                 workspace_id=str(workspace_id),
                 user_id=str(user_id),
@@ -365,6 +353,10 @@ async def chat_websocket(websocket: WebSocket, conversation_id: uuid.UUID) -> No
             async def _watch_cancel(target_task: asyncio.Task[None]) -> None:
                 while not target_task.done():
                     msg = await websocket.receive_json()
+                    if isinstance(msg, dict) and msg.get("type") == "ping":
+                        async with ws_send_lock:
+                            await websocket.send_json({"event": "pong", "data": {}})
+                        continue
                     if isinstance(msg, dict) and msg.get("type") == "cancel":
                         target_task.cancel()
                         return
@@ -390,7 +382,8 @@ async def chat_websocket(websocket: WebSocket, conversation_id: uuid.UUID) -> No
                         )
                     except Exception:  # noqa: BLE001 - best-effort partial state sync
                         logger.debug("Could not sync cancelled partial message to state")
-            except Exception as exc:  # noqa: BLE001 - surface error frame to WS client
+            except Exception as exc:
+                logger.exception("Agent stream failed for conversation %s", conversation_id)
                 stream_error = exc
             finally:
                 cancel_task.cancel()
@@ -418,6 +411,22 @@ async def chat_websocket(websocket: WebSocket, conversation_id: uuid.UUID) -> No
                         },
                     }
                 )
+
+            # Generate title after the first turn completes to avoid concurrent provider throttling.
+            if existing_count == 0 and not cancelled:
+                task = asyncio.create_task(
+                    _generate_and_send_title(
+                        websocket=websocket,
+                        ws_send_lock=ws_send_lock,
+                        session_factory=state.db_manager.session_factory,
+                        conversation_id=conversation_id,
+                        question=question,
+                        settings=settings,
+                        injected_model=state.llm_model,
+                    )
+                )
+                title_tasks.add(task)
+                task.add_done_callback(title_tasks.discard)
     except WebSocketDisconnect:
         return
     finally:

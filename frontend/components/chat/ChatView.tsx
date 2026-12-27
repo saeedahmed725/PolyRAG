@@ -16,6 +16,7 @@ interface ChatViewProps {
   onToggleDocument: (documentId: string) => void;
   onClearDocuments: () => void;
   onUploadFile: (file: File) => Promise<void>;
+  onAddUrl: (url: string) => Promise<void>;
   onSend: (question: string) => void;
   onCancel: () => void;
   onSelectSource: (source: SourceCitation) => void;
@@ -56,6 +57,7 @@ export function ChatView({
   onToggleDocument,
   onClearDocuments,
   onUploadFile,
+  onAddUrl,
   onSend,
   onCancel,
   onSelectSource,
@@ -182,6 +184,7 @@ export function ChatView({
         onToggleDocument={onToggleDocument}
         onClearDocuments={onClearDocuments}
         onUploadFile={onUploadFile}
+        onAddUrl={onAddUrl}
         onSend={onSend}
         onCancel={onCancel}
         isStreaming={isStreaming}

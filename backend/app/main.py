@@ -21,7 +21,7 @@ from app.core.config import get_settings
 from app.database.langgraph import LangGraphPersistence
 from app.database.postgres import DatabaseManager
 from app.database.qdrant import QdrantVectorStoreManager
-from app.embeddings.bge_m3 import BGEM3Embedder
+from app.embeddings.client import build_embedder
 from app.rag.observability import init_langfuse, shutdown_langfuse
 from app.retrieval.retriever import HybridRetriever
 from app.workers.settings import parse_redis_settings
@@ -43,7 +43,7 @@ async def default_lifespan(app: FastAPI) -> AsyncIterator[None]:
     langgraph = LangGraphPersistence.from_settings(settings)
     await langgraph.startup()
     arq_pool = await create_pool(parse_redis_settings(settings.redis_url))
-    embedder = BGEM3Embedder(settings=settings)
+    embedder = build_embedder(settings)
     retriever = HybridRetriever.from_settings(
         settings,
         client=qdrant_manager.client,
@@ -58,12 +58,15 @@ async def default_lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.store = langgraph.store
     app.state.arq_pool = arq_pool
     app.state.redis = arq_pool
+    app.state.embedder = embedder
     app.state.retriever = retriever
     app.state.llm_model = None
     try:
         yield
     finally:
         shutdown_langfuse()
+        if hasattr(embedder, "aclose"):
+            await embedder.aclose()
         await arq_pool.aclose()
         await langgraph.shutdown()
         await qdrant_manager.close()

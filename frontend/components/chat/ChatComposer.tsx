@@ -1,6 +1,16 @@
 "use client";
 
-import { ArrowUp, Check, FileText, Plus, Square, Upload, X } from "lucide-react";
+import {
+  ArrowUp,
+  Check,
+  FileText,
+  Link2,
+  Loader2,
+  Plus,
+  Square,
+  Upload,
+  X,
+} from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 import type { DocumentItem } from "@/lib/types";
 
@@ -10,6 +20,7 @@ interface ChatComposerProps {
   onToggleDocument: (documentId: string) => void;
   onClearDocuments: () => void;
   onUploadFile: (file: File) => Promise<void>;
+  onAddUrl: (url: string) => Promise<void>;
   onSend: (question: string) => void;
   onCancel: () => void;
   isStreaming: boolean;
@@ -22,6 +33,7 @@ export function ChatComposer({
   onToggleDocument,
   onClearDocuments,
   onUploadFile,
+  onAddUrl,
   onSend,
   onCancel,
   isStreaming,
@@ -30,8 +42,30 @@ export function ChatComposer({
   const [text, setText] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
+  const [urlOpen, setUrlOpen] = useState(false);
+  const [urlValue, setUrlValue] = useState("");
+  const [urlSubmitting, setUrlSubmitting] = useState(false);
+  const [urlError, setUrlError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const handleSubmitUrl = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = urlValue.trim();
+    if (!trimmed || urlSubmitting) return;
+    setUrlError(null);
+    setUrlSubmitting(true);
+    try {
+      await onAddUrl(trimmed);
+      setUrlValue("");
+      setUrlOpen(false);
+      setMenuOpen(false);
+    } catch (err) {
+      setUrlError(err instanceof Error ? err.message : "Failed to add URL");
+    } finally {
+      setUrlSubmitting(false);
+    }
+  };
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -116,6 +150,8 @@ export function ChatComposer({
             onClick={() => {
               setMenuOpen((v) => !v);
               setFilterOpen(false);
+              setUrlOpen(false);
+              setUrlError(null);
             }}
             aria-label="Add file or filter documents"
             className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
@@ -130,9 +166,11 @@ export function ChatComposer({
                 onClick={() => {
                   setMenuOpen(false);
                   setFilterOpen(false);
+                  setUrlOpen(false);
+                  setUrlError(null);
                 }}
               />
-              <div className="absolute bottom-11 start-0 z-30 w-56 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-1.5 shadow-[var(--shadow)]">
+              <div className="absolute bottom-11 start-0 z-30 w-64 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-1.5 shadow-[var(--shadow)]">
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
@@ -141,6 +179,49 @@ export function ChatComposer({
                   <Upload size={15} />
                   Upload a file
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUrlOpen((v) => !v);
+                    setFilterOpen(false);
+                    setUrlError(null);
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-[var(--text)] hover:bg-[var(--bg-hover)]"
+                >
+                  <Link2 size={15} />
+                  Add from URL
+                </button>
+                {urlOpen && (
+                  <form
+                    onSubmit={(e) => void handleSubmitUrl(e)}
+                    className="my-1 space-y-1.5 border-y border-[var(--border)] px-2 py-2"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="url"
+                        required
+                        value={urlValue}
+                        onChange={(e) => setUrlValue(e.target.value)}
+                        placeholder="https://..."
+                        className="min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs text-[var(--text)] outline-none focus:border-[var(--border-strong)]"
+                      />
+                      <button
+                        type="submit"
+                        disabled={urlSubmitting || !urlValue.trim()}
+                        className="inline-flex h-7 items-center justify-center rounded-lg bg-[var(--accent)] px-2.5 text-xs font-medium text-[var(--accent-fg)] disabled:opacity-40"
+                      >
+                        {urlSubmitting ? (
+                          <Loader2 size={12} className="animate-spin" />
+                        ) : (
+                          "Add"
+                        )}
+                      </button>
+                    </div>
+                    {urlError && (
+                      <p className="text-[11px] text-[var(--danger)]">{urlError}</p>
+                    )}
+                  </form>
+                )}
                 <button
                   type="button"
                   onClick={() => setFilterOpen((v) => !v)}

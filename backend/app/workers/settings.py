@@ -14,7 +14,7 @@ from arq.connections import RedisSettings
 from app.core.config import get_settings
 from app.database.postgres import DatabaseManager
 from app.database.qdrant import QdrantVectorStoreManager
-from app.embeddings.bge_m3 import BGEM3Embedder
+from app.embeddings.client import build_embedder
 from app.workers.tasks.ingest_document import ingest_document_task
 
 
@@ -33,11 +33,14 @@ async def startup(ctx: dict[str, Any]) -> None:
     ctx["db_manager"] = db_manager
     ctx["session_factory"] = db_manager.session_factory
     ctx["qdrant_manager"] = qdrant_manager
-    ctx["embedder"] = BGEM3Embedder(settings=settings)
+    ctx["embedder"] = build_embedder(settings)
 
 
 async def shutdown(ctx: dict[str, Any]) -> None:
-    """Gracefully close worker DB and Qdrant connections."""
+    """Gracefully close worker DB, embedder client, and Qdrant connections."""
+    embedder = ctx.get("embedder")
+    if embedder is not None and hasattr(embedder, "aclose"):
+        await embedder.aclose()
     qdrant_manager = ctx.get("qdrant_manager")
     if qdrant_manager is not None:
         await qdrant_manager.close()

@@ -5,7 +5,12 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class DocumentUrlCreate(BaseModel):
+    workspace_id: uuid.UUID
+    url: str = Field(min_length=1, max_length=1024)
 
 
 class DocumentResponse(BaseModel):

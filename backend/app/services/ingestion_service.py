@@ -8,12 +8,14 @@ tests, or CLI tools without depending on any task queue implementation.
 from __future__ import annotations
 
 import asyncio
+import gc
 import uuid
 
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings, get_settings
+from app.core.helpers import is_http_url
 from app.database.qdrant import QdrantVectorStoreManager, deterministic_point_id
 from app.embeddings.bge_m3 import Embedder
 from app.ingestion.chunking import ChunkingConfig, chunk_documents
@@ -72,11 +74,28 @@ async def ingest_document(
     workspace_id_str = str(doc.workspace_id)
 
     try:
+        from_url = is_http_url(doc.file_path)
+        source_input = (
+            SourceInput.from_url(doc.file_path)
+            if from_url
+            else SourceInput.from_path(doc.file_path)
+        )
         result = await asyncio.to_thread(
             load_source_report,
-            SourceInput.from_path(doc.file_path),
+            source_input,
             cfg,
         )
+
+        effective_file_name = doc.file_name
+        detected_file_type = doc.file_type
+        computed_size = doc.file_size
+        if from_url and result.documents:
+            first_meta = result.documents[0].metadata
+            effective_file_name = str(
+                first_meta.get("title") or first_meta.get("file_name") or doc.file_name
+            )[:512]
+            detected_file_type = str(first_meta.get("file_type") or doc.file_type)[:32]
+            computed_size = sum(len(d.page_content.encode("utf-8")) for d in result.documents)
 
         await _update_document_state(
             session_factory,
@@ -101,9 +120,13 @@ async def ingest_document(
             document_id=doc_id_str,
             workspace_id=workspace_id_str,
         )
-        # Preserve the original uploaded filename instead of the UUID storage name.
+        # Preserve the original uploaded filename (or resolved URL title).
         for chunk in chunks:
-            chunk.metadata["file_name"] = doc.file_name
+            chunk.metadata["file_name"] = effective_file_name
+
+        # Release transient Docling parse buffers before embedding.
+        del result
+        gc.collect()
 
         await _update_document_state(
             session_factory,
@@ -151,6 +174,11 @@ async def ingest_document(
                         vector_id=vector_id,
                     )
                 )
+            if from_url:
+                db_doc.file_name = effective_file_name
+                db_doc.file_type = detected_file_type
+                if db_doc.file_size == 0:
+                    db_doc.file_size = computed_size
             db_doc.chunk_count = len(chunks)
             db_doc.detected_language = detected_language
             db_doc.status = DocumentStatus.READY.value

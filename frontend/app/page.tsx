@@ -42,6 +42,29 @@ export default function HomePage() {
 
   const socketRef = useRef<ChatSocket | null>(null);
   const socketConvIdRef = useRef<string | null>(null);
+  const intentionalCloseRef = useRef(false);
+  const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeConvIdRef = useRef<string | null>(null);
+  const viewRef = useRef<"chat" | "library">("chat");
+
+  useEffect(() => {
+    activeConvIdRef.current = activeConversationId;
+  }, [activeConversationId]);
+
+  useEffect(() => {
+    viewRef.current = view;
+  }, [view]);
+
+  const closeCurrentSocket = useCallback(() => {
+    if (reconnectTimerRef.current !== null) {
+      clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+    intentionalCloseRef.current = true;
+    socketRef.current?.close();
+    socketRef.current = null;
+    socketConvIdRef.current = null;
+  }, []);
 
   const loadWorkspaceData = useCallback(async (workspaceId: string) => {
     const [docs, convos] = await Promise.all([
@@ -100,14 +123,12 @@ export default function HomePage() {
   // Close socket on unmount.
   useEffect(() => {
     return () => {
-      socketRef.current?.close();
+      closeCurrentSocket();
     };
-  }, []);
+  }, [closeCurrentSocket]);
 
   const handleSignOut = () => {
-    socketRef.current?.close();
-    socketRef.current = null;
-    socketConvIdRef.current = null;
+    closeCurrentSocket();
     clearTokens();
     setUser(null);
     setWorkspaces([]);
@@ -122,9 +143,7 @@ export default function HomePage() {
 
   const handleSelectWorkspace = async (workspaceId: string) => {
     if (workspaceId === activeWorkspaceId) return;
-    socketRef.current?.close();
-    socketRef.current = null;
-    socketConvIdRef.current = null;
+    closeCurrentSocket();
     setActiveWorkspaceId(workspaceId);
     setMessages([]);
     setChatError(null);
@@ -158,9 +177,7 @@ export default function HomePage() {
   };
 
   const handleNewChat = () => {
-    socketRef.current?.close();
-    socketRef.current = null;
-    socketConvIdRef.current = null;
+    closeCurrentSocket();
     setView("chat");
     setActiveConversationId(null);
     setMessages([]);
@@ -179,6 +196,12 @@ export default function HomePage() {
   const handleUploadFile = async (file: File) => {
     if (!activeWorkspaceId) return;
     const uploaded = await api.uploadDocument(activeWorkspaceId, file);
+    setDocuments((prev) => [uploaded, ...prev]);
+  };
+
+  const handleAddUrl = async (url: string) => {
+    if (!activeWorkspaceId) return;
+    const uploaded = await api.uploadDocumentUrl(activeWorkspaceId, url);
     setDocuments((prev) => [uploaded, ...prev]);
   };
 
@@ -203,12 +226,18 @@ export default function HomePage() {
 
   const ensureSocket = useCallback(
     (conversationId: string): Promise<ChatSocket> => {
-      if (socketRef.current && socketConvIdRef.current === conversationId) {
+      if (
+        socketRef.current &&
+        socketRef.current.isOpen() &&
+        socketConvIdRef.current === conversationId
+      ) {
         return Promise.resolve(socketRef.current);
       }
-      socketRef.current?.close();
+      closeCurrentSocket();
+      intentionalCloseRef.current = false;
       return new Promise((resolve, reject) => {
         const handleEvent = (ev: WsServerEvent) => {
+          if (ev.event === "pong") return;
           if (ev.event === "title_updated") {
             setConversations((prev) =>
               prev.map((c) =>
@@ -304,11 +333,54 @@ export default function HomePage() {
             reject(new Error("WebSocket connection error"));
           },
           onClose: () => {
+            const wasIntentional = intentionalCloseRef.current;
             if (socketRef.current === sock) {
               socketRef.current = null;
               socketConvIdRef.current = null;
             }
             setIsStreaming(false);
+            let droppedWhileStreaming = false;
+            setMessages((prev) => {
+              const hasStreaming = prev.some((m) => m.isStreaming);
+              if (!hasStreaming) return prev;
+              droppedWhileStreaming = true;
+              return prev.map((m) =>
+                m.isStreaming
+                  ? {
+                      ...m,
+                      isStreaming: false,
+                      liveThinking: "",
+                      liveToolName: null,
+                      liveToolQuery: null,
+                    }
+                  : m,
+              );
+            });
+            if (droppedWhileStreaming) {
+              setChatError(
+                "Connection lost — please retry or check the backend.",
+              );
+            }
+            if (
+              !wasIntentional &&
+              viewRef.current === "chat" &&
+              activeConvIdRef.current === conversationId
+            ) {
+              if (reconnectTimerRef.current !== null) {
+                clearTimeout(reconnectTimerRef.current);
+              }
+              reconnectTimerRef.current = setTimeout(() => {
+                reconnectTimerRef.current = null;
+                if (
+                  viewRef.current === "chat" &&
+                  activeConvIdRef.current === conversationId
+                ) {
+                  void ensureSocket(conversationId).catch(() => {
+                    // will retry on next user action
+                  });
+                }
+              }, 2000);
+            }
           },
         });
         if (!sock) {
@@ -316,8 +388,16 @@ export default function HomePage() {
         }
       });
     },
-    [],
+    [closeCurrentSocket],
   );
+
+  // Keep WebSocket connected proactively while a chat conversation is open.
+  useEffect(() => {
+    if (!user || view !== "chat" || !activeConversationId) return;
+    void ensureSocket(activeConversationId).catch(() => {
+      // handled on send / retry
+    });
+  }, [user, view, activeConversationId, ensureSocket]);
 
   const handleSend = async (question: string) => {
     if (!activeWorkspaceId) return;
@@ -416,6 +496,7 @@ export default function HomePage() {
         <LibraryView
           documents={documents}
           onUploadFile={handleUploadFile}
+          onAddUrl={handleAddUrl}
           onRetryDocument={handleRetryDocument}
           onDeleteDocument={handleDeleteDocument}
         />
@@ -429,6 +510,7 @@ export default function HomePage() {
             onToggleDocument={handleToggleDocument}
             onClearDocuments={() => setSelectedDocIds([])}
             onUploadFile={handleUploadFile}
+            onAddUrl={handleAddUrl}
             onSend={(q) => void handleSend(q)}
             onCancel={handleCancel}
             onSelectSource={setActiveSource}

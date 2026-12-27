@@ -115,4 +115,5 @@ export type WsServerEvent =
       event: "title_updated";
       data: { conversation_id: string; title: string };
     }
+  | { event: "pong"; data: Record<string, never> }
   | { event: "error"; data: { detail: string } };

@@ -15,7 +15,7 @@ from app.schemas.chat import (
     MessageResponse,
     MessageSourceResponse,
 )
-from app.schemas.document import DocumentResponse, DocumentStatusResponse
+from app.schemas.document import DocumentResponse, DocumentStatusResponse, DocumentUrlCreate
 from app.schemas.workspace import WorkspaceCreate, WorkspaceResponse
 
 __all__ = [
@@ -23,6 +23,7 @@ __all__ = [
     "ConversationResponse",
     "DocumentResponse",
     "DocumentStatusResponse",
+    "DocumentUrlCreate",
     "LoginRequest",
     "MessageResponse",
     "MessageSourceResponse",

@@ -67,6 +67,8 @@ class Settings(BaseSettings):
     embedding_device: Literal["auto", "cpu", "cuda"] = "auto"
     embedding_use_fp16: bool = True
     embedding_batch_size: int = Field(default=8, gt=0)
+    embedding_service_url: str | None = None
+    embedding_service_timeout: float = Field(default=300.0, gt=0)
 
     # Hybrid retrieval (raw weighted fusion baseline).
     hybrid_alpha: float = Field(default=0.5, ge=0.0, le=1.0)

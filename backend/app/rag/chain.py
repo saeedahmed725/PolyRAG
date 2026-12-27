@@ -97,7 +97,11 @@ def build_chat_model(
     model_override: str | None = None,
 ) -> Any:
     """Instantiate a chat model via ``init_chat_model`` with optional endpoint overrides."""
-    kwargs: dict[str, Any] = {"temperature": settings.llm_temperature}
+    kwargs: dict[str, Any] = {
+        "temperature": settings.llm_temperature,
+        "timeout": 60.0,
+        "max_retries": 2,
+    }
     if settings.llm_base_url:
         kwargs["base_url"] = settings.llm_base_url
     if settings.llm_api_key:

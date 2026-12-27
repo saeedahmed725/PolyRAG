@@ -4,6 +4,7 @@ import {
   AlertCircle,
   CheckCircle2,
   FileText,
+  Link2,
   Loader2,
   RotateCcw,
   Search,
@@ -16,6 +17,7 @@ import type { DocumentItem } from "@/lib/types";
 interface LibraryViewProps {
   documents: DocumentItem[];
   onUploadFile: (file: File) => Promise<void>;
+  onAddUrl: (url: string) => Promise<void>;
   onRetryDocument: (documentId: string) => Promise<void>;
   onDeleteDocument: (documentId: string) => Promise<void>;
 }
@@ -56,13 +58,35 @@ function StatusBadge({ doc }: { doc: DocumentItem }) {
 export function LibraryView({
   documents,
   onUploadFile,
+  onAddUrl,
   onRetryDocument,
   onDeleteDocument,
 }: LibraryViewProps) {
   const [filter, setFilter] = useState<FilterTab>("all");
   const [search, setSearch] = useState("");
   const [dragging, setDragging] = useState(false);
+  const [urlOpen, setUrlOpen] = useState(false);
+  const [urlValue, setUrlValue] = useState("");
+  const [urlSubmitting, setUrlSubmitting] = useState(false);
+  const [urlError, setUrlError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleSubmitUrl = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = urlValue.trim();
+    if (!trimmed || urlSubmitting) return;
+    setUrlError(null);
+    setUrlSubmitting(true);
+    try {
+      await onAddUrl(trimmed);
+      setUrlValue("");
+      setUrlOpen(false);
+    } catch (err) {
+      setUrlError(err instanceof Error ? err.message : "Failed to add URL");
+    } finally {
+      setUrlSubmitting(false);
+    }
+  };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -121,15 +145,67 @@ export function LibraryView({
               e.target.value = "";
             }}
           />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2 text-xs font-medium text-[var(--text)] transition hover:bg-[var(--bg-hover)]"
-          >
-            <Upload size={14} />
-            Upload files
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setUrlOpen((v) => !v);
+                setUrlError(null);
+              }}
+              className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2 text-xs font-medium text-[var(--text)] transition hover:bg-[var(--bg-hover)]"
+            >
+              <Link2 size={14} />
+              Add URL
+            </button>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2 text-xs font-medium text-[var(--text)] transition hover:bg-[var(--bg-hover)]"
+            >
+              <Upload size={14} />
+              Upload files
+            </button>
+          </div>
         </div>
+
+        {urlOpen && (
+          <form
+            onSubmit={(e) => void handleSubmitUrl(e)}
+            className="mt-4 flex flex-col gap-2 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-3"
+          >
+            <div className="flex items-center gap-2">
+              <input
+                type="url"
+                required
+                value={urlValue}
+                onChange={(e) => setUrlValue(e.target.value)}
+                placeholder="https://example.com/article-or-file.pdf"
+                className="flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text)] outline-none focus:border-[var(--border-strong)]"
+              />
+              <button
+                type="submit"
+                disabled={urlSubmitting || !urlValue.trim()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 py-2 text-xs font-medium text-[var(--accent-fg)] transition hover:opacity-90 disabled:opacity-40"
+              >
+                {urlSubmitting && <Loader2 size={12} className="animate-spin" />}
+                Add
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setUrlOpen(false);
+                  setUrlError(null);
+                }}
+                className="rounded-xl px-3 py-2 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+              >
+                Cancel
+              </button>
+            </div>
+            {urlError && (
+              <p className="text-xs text-[var(--danger)]">{urlError}</p>
+            )}
+          </form>
+        )}
 
         {/* Filter pills & search */}
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
@@ -215,7 +291,7 @@ export function LibraryView({
                     {doc.file_name}
                   </p>
                   <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-                    {formatBytes(doc.file_size)}
+                    {doc.file_size === 0 ? "URL" : formatBytes(doc.file_size)}
                     {doc.status === "ready" ? ` · ${doc.chunk_count} chunks` : ""}
                   </p>
                   <div className="mt-3">

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import uuid
 from pathlib import Path
 from typing import Annotated
+from urllib.parse import urlsplit
 
 from fastapi import (
     APIRouter,
@@ -30,11 +32,23 @@ from app.api.dependencies import (
     get_session,
 )
 from app.core.config import Settings
-from app.core.helpers import canonical_extension
-from app.ingestion.parsers.errors import UnsupportedInputType
+from app.core.helpers import (
+    DEFAULT_DOWNLOAD_NAME,
+    canonical_extension,
+    file_name_from_url,
+    is_http_url,
+)
+from app.ingestion.parsers.errors import (
+    BlockedURL,
+    FetchError,
+    FetchTimeout,
+    InvalidURL,
+    UnsupportedInputType,
+)
+from app.ingestion.parsers.guards import validate_url
 from app.ingestion.parsers.registry import detect_file_type_for_local
 from app.models import Document, DocumentStatus, ProcessingStage, User
-from app.schemas import DocumentResponse, DocumentStatusResponse
+from app.schemas import DocumentResponse, DocumentStatusResponse, DocumentUrlCreate
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -99,6 +113,56 @@ async def upload_document(
         file_path=str(stored_path),
         file_size=total_bytes,
         content_hash=hasher.hexdigest(),
+        status=DocumentStatus.PENDING.value,
+        processing_stage=ProcessingStage.QUEUED.value,
+    )
+    session.add(doc)
+    await session.commit()
+    await session.refresh(doc)
+
+    arq_pool = request.app.state.arq_pool
+    if arq_pool is not None:
+        await arq_pool.enqueue_job("ingest_document_task", str(doc.id))
+    return doc
+
+
+@router.post("/url", response_model=DocumentResponse, status_code=status.HTTP_202_ACCEPTED)
+async def upload_document_url(
+    payload: DocumentUrlCreate,
+    request: Request,
+    current_user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> Document:
+    await enforce_rate_limit(
+        request.app.state.redis,
+        key=f"ratelimit:upload:{current_user.id}",
+        limit=settings.rate_limit_upload_per_minute,
+        enabled=settings.rate_limit_enabled,
+    )
+    workspace = await get_owned_workspace(payload.workspace_id, current_user, session)
+
+    clean_url = payload.url.strip()
+    try:
+        await asyncio.to_thread(validate_url, clean_url, settings)
+    except (InvalidURL, BlockedURL, FetchError, FetchTimeout) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+    initial_name = file_name_from_url(clean_url)
+    if initial_name == DEFAULT_DOWNLOAD_NAME:
+        initial_name = urlsplit(clean_url).netloc or clean_url
+    initial_name = initial_name[:512]
+
+    doc = Document(
+        workspace_id=workspace.id,
+        file_name=initial_name,
+        file_type="url",
+        file_path=clean_url,
+        file_size=0,
+        content_hash=hashlib.sha256(clean_url.encode("utf-8")).hexdigest(),
         status=DocumentStatus.PENDING.value,
         processing_stage=ProcessingStage.QUEUED.value,
     )
@@ -182,7 +246,8 @@ async def delete_document(
         str(doc.id),
         workspace_id=str(doc.workspace_id),
     )
-    Path(doc.file_path).unlink(missing_ok=True)
+    if not is_http_url(doc.file_path):
+        Path(doc.file_path).unlink(missing_ok=True)
     await session.delete(doc)
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
