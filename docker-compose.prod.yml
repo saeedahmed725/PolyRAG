@@ -1,0 +1,119 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: polyrag-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-polyrag}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-polyrag}
+      POSTGRES_DB: ${POSTGRES_DB:-polyrag}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-polyrag} -d ${POSTGRES_DB:-polyrag}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - polyrag_postgres_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    container_name: polyrag-redis
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - polyrag_redis_data:/data
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: polyrag-qdrant
+    restart: unless-stopped
+    volumes:
+      - polyrag_qdrant_data:/qdrant/storage
+
+  migrate:
+    image: polyrag-backend:latest
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: polyrag-migrate
+    restart: "no"
+    env_file:
+      - .env
+    environment:
+      POLYRAG_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-polyrag}:${POSTGRES_PASSWORD:-polyrag}@postgres:5432/${POSTGRES_DB:-polyrag}
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    image: polyrag-backend:latest
+    container_name: polyrag-api
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      POLYRAG_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-polyrag}:${POSTGRES_PASSWORD:-polyrag}@postgres:5432/${POSTGRES_DB:-polyrag}
+      POLYRAG_REDIS_URL: redis://redis:6379/0
+      POLYRAG_QDRANT_URL: http://qdrant:6333
+      POLYRAG_UPLOAD_DIR: /app/data/uploads
+    volumes:
+      - polyrag_uploads:/app/data/uploads
+      - polyrag_hf_cache:/app/.cache/huggingface
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+
+  worker:
+    image: polyrag-backend:latest
+    container_name: polyrag-worker
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      POLYRAG_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-polyrag}:${POSTGRES_PASSWORD:-polyrag}@postgres:5432/${POSTGRES_DB:-polyrag}
+      POLYRAG_REDIS_URL: redis://redis:6379/0
+      POLYRAG_QDRANT_URL: http://qdrant:6333
+      POLYRAG_UPLOAD_DIR: /app/data/uploads
+    command: ["arq", "app.workers.settings.WorkerSettings"]
+    volumes:
+      - polyrag_uploads:/app/data/uploads
+      - polyrag_hf_cache:/app/.cache/huggingface
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    container_name: polyrag-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  polyrag_postgres_data:
+  polyrag_redis_data:
+  polyrag_qdrant_data:
+  polyrag_uploads:
+  polyrag_hf_cache:

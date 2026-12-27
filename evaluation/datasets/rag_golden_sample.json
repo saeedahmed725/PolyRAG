@@ -1,0 +1,44 @@
+[
+  {
+    "id": "ar-ar-01",
+    "scenario": "ara-ara",
+    "input": "ما هي الميزات الرئيسية لمنصة PolyRAG؟",
+    "expected_output": "استرجاع هجين متعدد اللغات باستخدام BGE-M3 مع الاستشهاد بالمصادر.",
+    "expect_abstention": false
+  },
+  {
+    "id": "en-en-01",
+    "scenario": "eng-eng",
+    "input": "What is the annual leave policy according to the company policy document?",
+    "expected_output": "Employees receive 21 days of annual leave after completing their first year.",
+    "expect_abstention": false
+  },
+  {
+    "id": "ar-en-01",
+    "scenario": "ara-eng",
+    "input": "ما هي سياسة الشركة بخصوص الإجازات السنوية؟",
+    "expected_output": "يحق للموظفين الحصول على 21 يومًا من الإجازات السنوية بعد إتمام السنة الأولى.",
+    "expect_abstention": false
+  },
+  {
+    "id": "en-ar-01",
+    "scenario": "eng-ara",
+    "input": "How does the hybrid retrieval scoring formula combine dense and sparse scores?",
+    "expected_output": "Raw weighted sum: 0.5 * dense + 0.5 * sparse.",
+    "expect_abstention": false
+  },
+  {
+    "id": "table-01",
+    "scenario": "table",
+    "input": "Compare the MRR@10 of Raw Hybrid and BGE-M3 Dense.",
+    "expected_output": "Raw Hybrid achieves 0.7984 MRR@10 compared to 0.7732 for BGE-M3 Dense.",
+    "expect_abstention": false
+  },
+  {
+    "id": "abstain-01",
+    "scenario": "unanswerable",
+    "input": "What will the company stock price be in 2035?",
+    "expected_output": "I couldn't find sufficient information about this in the selected documents.",
+    "expect_abstention": true
+  }
+]

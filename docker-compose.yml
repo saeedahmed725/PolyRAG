@@ -1,0 +1,47 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: polyrag-postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-polyrag}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-polyrag}
+      POSTGRES_DB: ${POSTGRES_DB:-polyrag}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-polyrag} -d ${POSTGRES_DB:-polyrag}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - polyrag_postgres_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    container_name: polyrag-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - polyrag_redis_data:/data
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: polyrag-qdrant
+    restart: unless-stopped
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - polyrag_qdrant_data:/qdrant/storage
+
+volumes:
+  polyrag_postgres_data:
+  polyrag_redis_data:
+  polyrag_qdrant_data:

@@ -1,0 +1,51 @@
+[project]
+name = "polyrag-backend"
+version = "0.1.0"
+description = "PolyRAG backend - multilingual retrieval-augmented generation platform"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "alembic>=1.20.1",
+    "arq>=0.28.0",
+    "deepagents>=0.7.56",
+    "docling==2.159.2",
+    "email-validator>=2.4.0",
+    "fastapi>=0.168.5",
+    "flagembedding>=1.4.2",
+    "httpx==0.29.0",
+    "ipykernel>=7.4.0",
+    "langchain-core==1.9.6",
+    "langchain-docling==3.0.0",
+    "langchain-openai>=1.8.11",
+    "langchain-text-splitters==1.2.0",
+    "langfuse>=5.3.0",
+    "langgraph-checkpoint-postgres>=3.3.0",
+    "psycopg-pool>=3.3.4",
+    "psycopg[binary]>=3.3.11",
+    "pwdlib[argon2]>=0.4.2",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.4",
+    "pypdfium2==5.16.0",
+    "python-multipart>=0.0.37",
+    "qdrant-client>=1.21.0",
+    "sqlalchemy[asyncio]>=2.1.10",
+    "transformers==5.27.1",
+    "uvicorn[standard]>=0.58.0",
+]
+
+[dependency-groups]
+dev = [
+    "aiosqlite>=0.22.1",
+    "pytest==9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "reportlab==5.2.0",
+    "ruff==0.17.8",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["../evaluation"]
