@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, Check, Copy } from "lucide-react";
+import { ArrowDown, Check, Copy, Menu } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 import { SourcesPopover } from "@/components/sources/SourcesPopover";
 import type { ChatMessage, DocumentItem, SourceCitation } from "@/lib/types";
@@ -13,6 +13,7 @@ interface ChatViewProps {
   messages: ChatMessage[];
   readyDocuments: DocumentItem[];
   selectedDocumentIds: string[];
+  onOpenMobileSidebar?: () => void;
   onToggleDocument: (documentId: string) => void;
   onClearDocuments: () => void;
   onUploadFile: (file: File) => Promise<void>;
@@ -24,7 +25,29 @@ interface ChatViewProps {
   error: string | null;
 }
 
-function CopyButton({ text }: { text: string }) {
+function formatTimestamp(iso?: string): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+function ThinkingOrb() {
+  return (
+    <div
+      role="status"
+      aria-label="Generating response"
+      className="flex items-center py-2.5"
+    >
+      <span className="relative flex h-3 w-3 items-center justify-center">
+        <span className="animate-orb-ring absolute inline-flex h-full w-full rounded-full bg-[var(--text)]" />
+        <span className="animate-orb-breathe relative inline-flex h-2.5 w-2.5 rounded-full bg-[var(--text)]" />
+      </span>
+    </div>
+  );
+}
+
+function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
@@ -41,7 +64,8 @@ function CopyButton({ text }: { text: string }) {
     <button
       type="button"
       onClick={handleCopy}
-      aria-label="Copy answer"
+      aria-label={label}
+      title={label}
       className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
     >
       {copied ? <Check size={14} /> : <Copy size={14} />}
@@ -54,6 +78,7 @@ export function ChatView({
   messages,
   readyDocuments,
   selectedDocumentIds,
+  onOpenMobileSidebar,
   onToggleDocument,
   onClearDocuments,
   onUploadFile,
@@ -88,10 +113,35 @@ export function ChatView({
   };
 
   return (
-    <div className="relative flex h-full flex-1 flex-col bg-[var(--bg)]">
-      {/* Centered top pill */}
+    <div className="relative flex h-full min-w-0 flex-1 flex-col bg-[var(--bg)]">
+      {/* Mobile top bar */}
+      <header className="flex items-center justify-between gap-2 px-3 pt-2.5 pb-1 md:hidden">
+        <button
+          type="button"
+          onClick={onOpenMobileSidebar}
+          aria-label="Open sidebar"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
+        >
+          <Menu size={18} />
+        </button>
+        {title ? (
+          <div
+            dir="auto"
+            className="max-w-[65vw] truncate rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-3.5 py-1 text-xs font-medium text-[var(--text)] shadow-sm"
+          >
+            {title}
+          </div>
+        ) : (
+          <span className="text-xs font-semibold text-[var(--text-secondary)]">
+            PolyRAG
+          </span>
+        )}
+        <div className="h-9 w-9 shrink-0" />
+      </header>
+
+      {/* Desktop centered top pill */}
       {title && (
-        <header className="pointer-events-none flex justify-center pt-3 pb-1">
+        <header className="pointer-events-none hidden justify-center pt-3 pb-1 md:flex">
           <div
             dir="auto"
             className="pointer-events-auto max-w-md truncate rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-1 text-xs font-medium text-[var(--text)] shadow-sm"
@@ -105,7 +155,7 @@ export function ChatView({
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-        className="flex-1 overflow-y-auto px-4 pt-6 pb-4"
+        className="flex-1 overflow-y-auto px-3 sm:px-4 pt-4 sm:pt-6 pb-4"
       >
         {messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center text-center">
@@ -125,18 +175,31 @@ export function ChatView({
             {messages.map((msg) => {
               if (msg.role === "user") {
                 return (
-                  <div key={msg.id} className="flex justify-end">
+                  <div
+                    key={msg.id}
+                    className="group animate-msg-enter flex flex-col items-end"
+                  >
                     <div
                       dir="auto"
-                      className="max-w-[82%] whitespace-pre-wrap rounded-3xl bg-[var(--bg-bubble)] px-4 py-3 text-[0.95rem] leading-relaxed text-[var(--text)]"
+                      className="max-w-[88%] sm:max-w-[82%] whitespace-pre-wrap rounded-3xl bg-[var(--bg-bubble)] px-4 py-3 text-[0.95rem] leading-relaxed text-[var(--text)]"
                     >
                       {msg.content}
+                    </div>
+                    <div className="mt-1 flex items-center gap-1 opacity-100 transition-opacity duration-150 focus-within:opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
+                      <CopyButton text={msg.content} label="Copy message" />
                     </div>
                   </div>
                 );
               }
+              const isWaitingFirstEvent =
+                Boolean(msg.isStreaming) &&
+                !msg.content &&
+                !msg.liveThinking &&
+                !msg.liveToolName &&
+                (msg.steps?.length ?? 0) === 0;
+              const timestamp = formatTimestamp(msg.created_at);
               return (
-                <div key={msg.id} className="space-y-1">
+                <div key={msg.id} className="animate-msg-enter space-y-1">
                   <AgentTrace
                     steps={msg.steps || []}
                     isStreaming={msg.isStreaming}
@@ -144,6 +207,7 @@ export function ChatView({
                     liveToolName={msg.liveToolName}
                     liveToolQuery={msg.liveToolQuery}
                   />
+                  {isWaitingFirstEvent && <ThinkingOrb />}
                   {msg.content && <MarkdownContent content={msg.content} />}
                   {!msg.isStreaming && (
                     <div className="flex items-center gap-2 pt-1.5">
@@ -151,7 +215,17 @@ export function ChatView({
                         sources={msg.sources || []}
                         onSelectSource={onSelectSource}
                       />
-                      {msg.content && <CopyButton text={msg.content} />}
+                      {msg.content && (
+                        <CopyButton text={msg.content} label="Copy answer" />
+                      )}
+                      {timestamp && (
+                        <span
+                          suppressHydrationWarning
+                          className="text-[11px] tabular-nums text-[var(--text-muted)]"
+                        >
+                          {timestamp}
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>

@@ -34,6 +34,7 @@ export default function HomePage() {
 
   const [view, setView] = useState<"chat" | "library">("chat");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [activeSource, setActiveSource] = useState<SourceCitation | null>(null);
 
@@ -170,6 +171,7 @@ export default function HomePage() {
 
   const handleSelectConversation = async (conversationId: string) => {
     setView("chat");
+    setMobileSidebarOpen(false);
     setChatError(null);
     setActiveConversationId(conversationId);
     const history = await api.listMessages(conversationId);
@@ -179,6 +181,7 @@ export default function HomePage() {
   const handleNewChat = () => {
     closeCurrentSocket();
     setView("chat");
+    setMobileSidebarOpen(false);
     setActiveConversationId(null);
     setMessages([]);
     setChatError(null);
@@ -460,7 +463,7 @@ export default function HomePage() {
 
   if (booting) {
     return (
-      <div className="flex h-screen items-center justify-center bg-[var(--bg)] text-sm text-[var(--text-secondary)]">
+      <div className="flex h-[100dvh] items-center justify-center bg-[var(--bg)] text-sm text-[var(--text-secondary)]">
         Loading PolyRAG...
       </div>
     );
@@ -471,7 +474,7 @@ export default function HomePage() {
   }
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[var(--bg)] text-[var(--text)]">
+    <div className="flex h-[100dvh] w-screen overflow-hidden bg-[var(--bg)] text-[var(--text)]">
       <Sidebar
         user={user}
         workspaces={workspaces}
@@ -480,33 +483,46 @@ export default function HomePage() {
         activeConversationId={activeConversationId}
         view={view}
         collapsed={sidebarCollapsed}
+        mobileOpen={mobileSidebarOpen}
+        onCloseMobile={() => setMobileSidebarOpen(false)}
         onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
-        onSelectView={setView}
+        onSelectView={(nextView) => {
+          setView(nextView);
+          setMobileSidebarOpen(false);
+        }}
         onNewChat={handleNewChat}
-        onSelectWorkspace={(id) => void handleSelectWorkspace(id)}
+        onSelectWorkspace={(id) => {
+          setMobileSidebarOpen(false);
+          void handleSelectWorkspace(id);
+        }}
         onCreateWorkspace={handleCreateWorkspace}
         onDeleteWorkspace={handleDeleteWorkspace}
         onSelectConversation={(id) => void handleSelectConversation(id)}
         onDeleteConversation={handleDeleteConversation}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={() => {
+          setMobileSidebarOpen(false);
+          setSettingsOpen(true);
+        }}
         onSignOut={handleSignOut}
       />
 
       {view === "library" ? (
         <LibraryView
           documents={documents}
+          onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
           onUploadFile={handleUploadFile}
           onAddUrl={handleAddUrl}
           onRetryDocument={handleRetryDocument}
           onDeleteDocument={handleDeleteDocument}
         />
       ) : (
-        <div className="flex h-full flex-1 overflow-hidden">
+        <div className="flex h-full min-w-0 flex-1 overflow-hidden">
           <ChatView
             title={activeConversationTitle}
             messages={messages}
             readyDocuments={readyDocuments}
             selectedDocumentIds={selectedDocIds}
+            onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
             onToggleDocument={handleToggleDocument}
             onClearDocuments={() => setSelectedDocIds([])}
             onUploadFile={handleUploadFile}

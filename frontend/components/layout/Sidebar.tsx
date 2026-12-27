@@ -10,6 +10,7 @@ import {
   Search,
   Settings,
   Trash2,
+  X,
 } from "lucide-react";
 import React, { useMemo, useState } from "react";
 import type { Conversation, User, Workspace } from "@/lib/types";
@@ -22,6 +23,8 @@ interface SidebarProps {
   activeConversationId: string | null;
   view: "chat" | "library";
   collapsed: boolean;
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
   onToggleCollapse: () => void;
   onSelectView: (view: "chat" | "library") => void;
   onNewChat: () => void;
@@ -42,6 +45,8 @@ export function Sidebar({
   activeConversationId,
   view,
   collapsed,
+  mobileOpen = false,
+  onCloseMobile,
   onToggleCollapse,
   onSelectView,
   onNewChat,
@@ -74,66 +79,32 @@ export function Sidebar({
     setCreatingWorkspace(false);
   };
 
-  if (collapsed) {
-    return (
-      <aside className="flex h-full w-14 shrink-0 flex-col items-center border-e border-[var(--border)] bg-[var(--bg-sidebar)] py-3">
-        <button
-          type="button"
-          onClick={onToggleCollapse}
-          aria-label="Expand sidebar"
-          className="flex h-9 w-9 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
-        >
-          <PanelLeftOpen size={18} />
-        </button>
-        <button
-          type="button"
-          onClick={onNewChat}
-          aria-label="New chat"
-          className="mt-3 flex h-9 w-9 items-center justify-center rounded-full bg-[var(--accent-blue)] text-white hover:opacity-90"
-        >
-          <Plus size={18} />
-        </button>
-        <button
-          type="button"
-          onClick={() => onSelectView("library")}
-          aria-label="Library"
-          className={`mt-2 flex h-9 w-9 items-center justify-center rounded-xl transition ${
-            view === "library"
-              ? "bg-[var(--bg-active)] text-[var(--text)]"
-              : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-          }`}
-        >
-          <Library size={18} />
-        </button>
-        <div className="mt-auto">
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            aria-label="Settings"
-            className="flex h-9 w-9 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
-          >
-            <Settings size={17} />
-          </button>
-        </div>
-      </aside>
-    );
-  }
-
   const initial = (user.email[0] || "U").toUpperCase();
 
-  return (
-    <aside className="flex h-full w-64 shrink-0 flex-col border-e border-[var(--border)] bg-[var(--bg-sidebar)] select-none">
+  const fullSidebarContent = (isMobileDrawer: boolean) => (
+    <>
       {/* Top bar */}
       <div className="flex items-center justify-between px-3 pt-3 pb-2">
         <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={onToggleCollapse}
-            aria-label="Collapse sidebar"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
-          >
-            <PanelLeftClose size={17} />
-          </button>
+          {isMobileDrawer ? (
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              aria-label="Close sidebar"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
+            >
+              <X size={17} />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              aria-label="Collapse sidebar"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
+            >
+              <PanelLeftClose size={17} />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -223,7 +194,7 @@ export function Sidebar({
                     type="button"
                     onClick={() => onDeleteWorkspace(ws.id)}
                     aria-label={`Delete workspace ${ws.name}`}
-                    className="hidden h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] hover:text-[var(--danger)] group-hover:flex"
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] hover:text-[var(--danger)] sm:hidden sm:group-hover:flex"
                   >
                     <Trash2 size={13} />
                   </button>
@@ -293,7 +264,7 @@ export function Sidebar({
                     type="button"
                     onClick={() => onDeleteConversation(convo.id)}
                     aria-label={`Delete chat ${convo.title}`}
-                    className="hidden h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] hover:text-[var(--danger)] group-hover:flex"
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] hover:text-[var(--danger)] sm:hidden sm:group-hover:flex"
                   >
                     <Trash2 size={13} />
                   </button>
@@ -357,6 +328,71 @@ export function Sidebar({
           </span>
         </button>
       </div>
-    </aside>
+    </>
+  );
+
+  return (
+    <>
+      {/* Mobile overlay drawer */}
+      {mobileOpen && (
+        <>
+          <div
+            className="fixed inset-0 z-30 bg-black/40 md:hidden"
+            onClick={onCloseMobile}
+          />
+          <aside className="fixed inset-y-0 start-0 z-40 flex h-full w-72 max-w-[85vw] flex-col border-e border-[var(--border)] bg-[var(--bg-sidebar)] shadow-xl select-none md:hidden">
+            {fullSidebarContent(true)}
+          </aside>
+        </>
+      )}
+
+      {/* Desktop sidebar */}
+      {collapsed ? (
+        <aside className="hidden h-full w-14 shrink-0 flex-col items-center border-e border-[var(--border)] bg-[var(--bg-sidebar)] py-3 md:flex">
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            aria-label="Expand sidebar"
+            className="flex h-9 w-9 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
+          >
+            <PanelLeftOpen size={18} />
+          </button>
+          <button
+            type="button"
+            onClick={onNewChat}
+            aria-label="New chat"
+            className="mt-3 flex h-9 w-9 items-center justify-center rounded-full bg-[var(--accent-blue)] text-white hover:opacity-90"
+          >
+            <Plus size={18} />
+          </button>
+          <button
+            type="button"
+            onClick={() => onSelectView("library")}
+            aria-label="Library"
+            className={`mt-2 flex h-9 w-9 items-center justify-center rounded-xl transition ${
+              view === "library"
+                ? "bg-[var(--bg-active)] text-[var(--text)]"
+                : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+            }`}
+          >
+            <Library size={18} />
+          </button>
+          <div className="mt-auto">
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              aria-label="Settings"
+              className="flex h-9 w-9 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
+            >
+              <Settings size={17} />
+            </button>
+          </div>
+        </aside>
+      ) : (
+        <aside className="hidden h-full w-64 shrink-0 flex-col border-e border-[var(--border)] bg-[var(--bg-sidebar)] select-none md:flex">
+          {fullSidebarContent(false)}
+        </aside>
+      )}
+    </>
   );
 }

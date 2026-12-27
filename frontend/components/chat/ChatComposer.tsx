@@ -102,7 +102,7 @@ export function ChatComposer({
   };
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 pb-5 pt-2">
+    <div className="mx-auto w-full max-w-3xl px-2.5 sm:px-4 pb-3 sm:pb-5 pt-2">
       {selectedDocs.length > 0 && (
         <div className="mb-2 flex flex-wrap items-center gap-1.5 px-2">
           {selectedDocs.map((doc) => (
@@ -170,7 +170,7 @@ export function ChatComposer({
                   setUrlError(null);
                 }}
               />
-              <div className="absolute bottom-11 start-0 z-30 w-64 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-1.5 shadow-[var(--shadow)]">
+              <div className="absolute bottom-11 start-0 z-30 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-1.5 shadow-[var(--shadow)]">
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}

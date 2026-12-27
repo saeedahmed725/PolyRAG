@@ -42,7 +42,16 @@ export function SourceDrawer({
   const [menuOpen, setMenuOpen] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(true);
   const [width, setWidth] = useState(520);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const update = () => setIsDesktop(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef<{ startX: number; startWidth: number } | null>(
     null,
@@ -125,17 +134,19 @@ export function SourceDrawer({
     document.body.style.cursor = "col-resize";
   };
 
+  const fullScreen = expanded || !isDesktop;
+
   return (
     <aside
-      style={expanded ? undefined : { width: `${width}px` }}
+      style={fullScreen ? undefined : { width: `${width}px` }}
       className={
-        expanded
+        fullScreen
           ? "fixed inset-0 z-40 flex h-full w-full flex-col bg-[var(--bg)]"
-          : "relative flex h-full shrink-0 flex-col border-s border-[var(--border)] bg-[var(--bg)]"
+          : "animate-drawer-enter relative flex h-full shrink-0 flex-col border-s border-[var(--border)] bg-[var(--bg)]"
       }
     >
       {/* Draggable resize handle */}
-      {!expanded && (
+      {!fullScreen && (
         <div
           onPointerDown={handleStartResize}
           role="separator"
@@ -146,13 +157,13 @@ export function SourceDrawer({
       )}
 
       {/* ChatGPT-style floating pill header */}
-      <div className="flex items-center justify-between gap-2 px-4 py-3">
+      <div className="flex items-center justify-between gap-2 px-3 sm:px-4 py-3">
         {/* Start pill + dropdown */}
         <div ref={menuRef} className="relative min-w-0">
           <button
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
-            className="flex max-w-[280px] items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 text-sm font-medium text-[var(--text)] shadow-sm transition hover:bg-[var(--bg-hover)]"
+            className="flex max-w-[180px] sm:max-w-[260px] items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 text-sm font-medium text-[var(--text)] shadow-sm transition hover:bg-[var(--bg-hover)]"
           >
             <FileText size={14} className="shrink-0 text-[var(--text-secondary)]" />
             <span className="truncate">{displayName}</span>
@@ -233,7 +244,7 @@ export function SourceDrawer({
               onClick={() => setExpanded((v) => !v)}
               aria-label={expanded ? "Restore panel size" : "Expand panel"}
               title={expanded ? "Restore" : "Expand"}
-              className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
+              className="hidden h-8 w-8 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text)] lg:flex"
             >
               {expanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
             </button>

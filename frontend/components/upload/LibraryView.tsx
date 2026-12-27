@@ -6,6 +6,7 @@ import {
   FileText,
   Link2,
   Loader2,
+  Menu,
   RotateCcw,
   Search,
   Trash2,
@@ -16,6 +17,7 @@ import type { DocumentItem } from "@/lib/types";
 
 interface LibraryViewProps {
   documents: DocumentItem[];
+  onOpenMobileSidebar?: () => void;
   onUploadFile: (file: File) => Promise<void>;
   onAddUrl: (url: string) => Promise<void>;
   onRetryDocument: (documentId: string) => Promise<void>;
@@ -57,6 +59,7 @@ function StatusBadge({ doc }: { doc: DocumentItem }) {
 
 export function LibraryView({
   documents,
+  onOpenMobileSidebar,
   onUploadFile,
   onAddUrl,
   onRetryDocument,
@@ -131,9 +134,19 @@ export function LibraryView({
         void handleFiles(e.dataTransfer.files);
       }}
     >
-      <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-6 pt-8 pb-6">
-        <div className="flex items-center justify-between">
-          <h1 className="text-xl font-semibold text-[var(--text)]">Library</h1>
+      <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-1 flex-col px-4 sm:px-6 pt-4 sm:pt-8 pb-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onOpenMobileSidebar}
+              aria-label="Open sidebar"
+              className="flex h-9 w-9 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)] md:hidden"
+            >
+              <Menu size={18} />
+            </button>
+            <h1 className="text-xl font-semibold text-[var(--text)]">Library</h1>
+          </div>
           <input
             ref={fileInputRef}
             type="file"
@@ -173,14 +186,14 @@ export function LibraryView({
             onSubmit={(e) => void handleSubmitUrl(e)}
             className="mt-4 flex flex-col gap-2 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-3"
           >
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
               <input
                 type="url"
                 required
                 value={urlValue}
                 onChange={(e) => setUrlValue(e.target.value)}
                 placeholder="https://example.com/article-or-file.pdf"
-                className="flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text)] outline-none focus:border-[var(--border-strong)]"
+                className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text)] outline-none focus:border-[var(--border-strong)]"
               />
               <button
                 type="submit"
@@ -260,7 +273,7 @@ export function LibraryView({
                   key={doc.id}
                   className="group relative flex flex-col items-center justify-between rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 text-center transition hover:border-[var(--border-strong)]"
                 >
-                  <div className="absolute top-2.5 end-2.5 flex items-center gap-1 opacity-0 transition group-hover:opacity-100">
+                  <div className="absolute top-2.5 end-2.5 flex items-center gap-1 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100">
                     {(doc.status === "failed" || doc.status === "needs_ocr") && (
                       <button
                         type="button"
